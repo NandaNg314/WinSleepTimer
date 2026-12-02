@@ -9,6 +9,7 @@ namespace SleepTimer
     {
         private const string MutexName = "Local\\SleepTimer_SingleInstance_v2";
         internal static readonly uint WmShowMainWindow = RegisterWindowMessage("SleepTimer_ShowMainWindow_v2");
+        internal static readonly uint WmSyncState = RegisterWindowMessage("SleepTimer_SyncState_v2");
 
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern uint RegisterWindowMessage(string lpString);
@@ -27,8 +28,14 @@ namespace SleepTimer
         private static readonly IntPtr DpiAwarenessContextPerMonitorAwareV2 = new IntPtr(-4);
 
         [STAThread]
-        private static void Main(string[] args)
+        private static int Main(string[] args)
         {
+            // 无窗口 CLI 模式（--schedule / --cancel / --status / --help）：直接执行并同步正在运行的托盘/GUI，不抢焦点
+            if (CliRunner.IsCliInvocation(args))
+            {
+                return CliRunner.Run(args);
+            }
+
             EnableHighDpi();
 
             bool createdNew;
@@ -38,7 +45,7 @@ namespace SleepTimer
                 {
                     // 已有实例在运行：唤醒其主窗口（含托盘最小化状态）并同步状态，避免多实例状态分裂
                     PostMessage(HwndBroadcast, WmShowMainWindow, IntPtr.Zero, IntPtr.Zero);
-                    return;
+                    return 0;
                 }
 
                 bool startMinimized = false;
@@ -69,6 +76,8 @@ namespace SleepTimer
                 Application.Run(new MainForm(startMinimized, langOverride));
                 GC.KeepAlive(singleInstanceMutex);
             }
+
+            return 0;
         }
 
         private static void EnableHighDpi()

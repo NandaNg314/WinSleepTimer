@@ -266,9 +266,48 @@ try {
 
     $prefProp.SetValue($null, [Enum]::Parse($langPrefType, "Auto"), $null)
 
+    Write-Host "=== 12. 无窗口 CLI 接口与 --if-idle 保护 + 实时同步测试 ==="
+    function Invoke-SleepCli([string[]]$cliArgs) {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $ExePath
+        $psi.Arguments = ($cliArgs -join " ")
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $out = $p.StandardOutput.ReadToEnd().Trim()
+        if (-not $p.WaitForExit(8000)) { $p.Kill(); throw "CLI 超时: $($psi.Arguments)" }
+        return @{ Code = $p.ExitCode; Output = $out }
+    }
+
+    $rStatus0 = Invoke-SleepCli @("--status", "--json")
+    $j0 = $rStatus0.Output | ConvertFrom-Json
+    Assert-True ($rStatus0.Code -eq 0 -and $j0.ok -eq $true -and $j0.state -eq "Idle") "CLI --status --json 返回正确 Idle JSON"
+
+    $rSched = Invoke-SleepCli @("--schedule", "120", "--if-idle", "--json")
+    $jSched = $rSched.Output | ConvertFrom-Json
+    Assert-True ($rSched.Code -eq 0 -and $jSched.ok -eq $true -and $jSched.state -eq "Scheduled" -and $jSched.remainingSeconds -ge 110) "CLI --schedule 120 --if-idle --json 成功设定定时关机"
+
+    $rBusy = Invoke-SleepCli @("--schedule", "300", "--if-idle", "--json")
+    $jBusy = $rBusy.Output | ConvertFrom-Json
+    Assert-True ($rBusy.Code -eq 2 -and $jBusy.ok -eq $false -and $jBusy.outcome -eq "AlreadyScheduled") "CLI --if-idle 保护生效：已有计划时不覆盖且返回退出码 2"
+
+    $rStatus1 = Invoke-SleepCli @("--status", "--json")
+    $j1 = $rStatus1.Output | ConvertFrom-Json
+    Assert-True ($rStatus1.Code -eq 0 -and $j1.state -eq "Scheduled" -and $j1.remainingSeconds -le 125) "CLI 查询到刚刚设定的精准倒计时（未被覆盖）"
+
+    $rCancel = Invoke-SleepCli @("--cancel", "--json")
+    $jCancel = $rCancel.Output | ConvertFrom-Json
+    Assert-True ($rCancel.Code -eq 0 -and $jCancel.ok -eq $true -and $jCancel.state -eq "Idle" -and $jCancel.outcome -eq "Cancelled") "CLI --cancel --json 一次取消成功"
+
+    $rCancel2 = Invoke-SleepCli @("--cancel", "--json")
+    $jCancel2 = $rCancel2.Output | ConvertFrom-Json
+    Assert-True ($rCancel2.Code -eq 0 -and $jCancel2.ok -eq $true -and $jCancel2.outcome -eq "AlreadyIdle") "CLI 重复 --cancel 幂等返回 AlreadyIdle"
+
     $passed = 1
     Write-Host ""
-    Write-Host "ALL 11 VERIFICATION SUITES PASSED!" -ForegroundColor Green
+    Write-Host "ALL 12 VERIFICATION SUITES PASSED!" -ForegroundColor Green
 }
 finally {
     Ensure-SystemIdle | Out-Null

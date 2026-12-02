@@ -225,6 +225,21 @@ namespace SleepTimer
             StartEventWatcher();
         }
 
+        public SyncSnapshot ReloadActiveFromDiskAndSync()
+        {
+            lock (syncLock)
+            {
+                PersistedState disk = LoadState();
+                persisted.ActiveTargetUtcTicks = disk.ActiveTargetUtcTicks;
+                persisted.ActiveScheduledUtcTicks = disk.ActiveScheduledUtcTicks;
+                persisted.ActiveTotalSeconds = disk.ActiveTotalSeconds;
+                persisted.ActiveForceClose = disk.ActiveForceClose;
+                persisted.ActiveEventRecordId = disk.ActiveEventRecordId;
+                persisted.DismissedEventRecordId = disk.DismissedEventRecordId;
+            }
+            return SyncFromSystem(true);
+        }
+
         public void SavePreferences(int modeIndex, int minutes, int targetHour, int targetMinute,
             bool forceClose, ThemePreference themeMode, bool minimizeToTray, LanguagePreference languageMode)
         {

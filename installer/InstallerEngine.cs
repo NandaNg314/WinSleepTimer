@@ -42,7 +42,7 @@ namespace SleepTimer.Setup
     internal static class InstallerEngine
     {
         public const string AppName = "SleepTimer";
-        public const string AppVersion = "2.2.0";
+        public const string AppVersion = "2.3.0";
         public const string Publisher = "SleepTimer";
         public const string PayloadResourceName = "SleepTimer.Payload.exe";
         public const string UninstallRegKeyPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SleepTimer";

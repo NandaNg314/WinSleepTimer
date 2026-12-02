@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Version = "2.2.0",
+    [string]$Version = "2.3.0",
     [switch]$RebuildIcon,
     [switch]$PortableOnly,
     [switch]$Run

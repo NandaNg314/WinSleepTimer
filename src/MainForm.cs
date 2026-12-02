@@ -199,7 +199,13 @@ namespace SleepTimer
             if (m.Msg == (int)Program.WmShowMainWindow)
             {
                 RestoreFromTray();
-                syncService.SyncFromSystem(true);
+                syncService.ReloadActiveFromDiskAndSync();
+                return;
+            }
+
+            if (m.Msg == (int)Program.WmSyncState)
+            {
+                syncService.ReloadActiveFromDiskAndSync();
                 return;
             }
 

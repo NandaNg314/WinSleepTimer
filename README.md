@@ -12,7 +12,7 @@
 
 </div>
 
-Built purely on Windows' built-in `.NET Framework 4.x` with **zero external runtime dependencies**: the portable archive is ~**67 KB**, and the single-file graphical installer/uninstaller is ~**245 KB** — no .NET 8, Python, or Electron runtime required.
+Built purely on Windows' built-in `.NET Framework 4.x` with **zero external runtime dependencies**: the portable archive is ~**71 KB**, and the single-file graphical installer/uninstaller is ~**253 KB** — no .NET 8, Python, or Electron runtime required.
 
 <p align="center">
   <img src="docs/screenshots/en-dark-active.png" alt="Dark Mode Active" width="31%" />
@@ -40,6 +40,8 @@ Built purely on Windows' built-in `.NET Framework 4.x` with **zero external runt
   - `PerMonitorV2` high-DPI aware for crisp rendering across 125% / 150% / 200% displays.
   - Minimize-to-tray background daemon with a live dynamic status-dot tray icon, countdown hover tooltip, and themed context menu; supports `--minimized` silent startup.
   - Built-in **Launch at Windows startup (minimized to tray)** toggle requiring no administrator privileges, staying in sync with Task Manager's `StartupApproved` state.
+- **Headless CLI Automation (Agent / Script Friendly)**
+  - Run `SleepTimer.exe --status --json`, `--schedule 60 --if-idle --json`, or `--cancel --json` without popping up a window; automatically synchronizes with any running tray/GUI instance in real time.
 - **Portable & Installer Editions**
   - **Portable**: single executable, double-click and run.
   - **Installer**: matching modern dark/light single-file setup wizard installing per-user to `%LocalAppData%\Programs\SleepTimer` (no UAC prompt), supporting in-place upgrades, Desktop/Start Menu shortcuts, and clean uninstallation via Windows Settings → Installed Apps.
@@ -76,8 +78,8 @@ cd WinSleepTimer
 
 Build outputs:
 - `SleepTimer.exe` (standalone portable binary)
-- `dist\SleepTimer-v2.2.0-Portable.zip` (portable archive)
-- `dist\SleepTimer-v2.2.0-Setup.exe` (single-file graphical installer/uninstaller)
+- `dist\SleepTimer-v2.3.0-Portable.zip` (portable archive)
+- `dist\SleepTimer-v2.3.0-Setup.exe` (single-file graphical installer/uninstaller)
 - `dist\SHA256SUMS.txt` (SHA-256 checksums)
 
 Run the full automated verification suite (covering EventLog sync, auto-start registry handling, and sandboxed install/uninstall):
@@ -93,6 +95,7 @@ Run the full automated verification suite (covering EventLog sync, auto-start re
 ├── src/
 │   ├── AssemblyInfo.cs       # Version & assembly metadata
 │   ├── Strings.cs            # Built-in English & Simplified Chinese dictionary
+│   ├── CliRunner.cs          # Headless CLI (--schedule/--cancel/--status/--json)
 │   ├── Program.cs            # Entry point, Per-Monitor V2 DPI & single-instance mutex
 │   ├── Theme.cs              # Dark/light design tokens & Win11 DWM chrome integration
 │   ├── Controls.cs           # Custom-drawn modern controls (cards, segmented control, stepper, toggles, toast)
