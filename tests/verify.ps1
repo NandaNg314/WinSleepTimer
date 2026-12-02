@@ -237,9 +237,38 @@ try {
         Assert-True (-not (Test-Path $sandbox2)) "空安装目录卸载后连同文件夹彻底清理，零残留"
     }
 
+    Write-Host "=== 11. 中英双语词典与跨语言 1074 备注灾备解析测试 ==="
+    $stringsType = $asm.GetType("SleepTimer.Strings")
+    $langPrefType = $asm.GetType("SleepTimer.LanguagePreference")
+    $prefProp = $stringsType.GetProperty("CurrentPreference")
+    $isZhProp = $stringsType.GetProperty("IsChinese")
+    $btnStartProp = $stringsType.GetProperty("BtnStart")
+    $parseMethod = $svcType.GetMethod("TryParseSleepTimerComment", ([System.Reflection.BindingFlags]::NonPublic -bor [System.Reflection.BindingFlags]::Static))
+
+    $prefProp.SetValue($null, [Enum]::Parse($langPrefType, "EnUs"), $null)
+    Assert-True (($isZhProp.GetValue($null, $null) -eq $false) -and ($btnStartProp.GetValue($null, $null) -eq "Schedule Shutdown")) "切换为 EnUs 后 UI 词典正确返回英文文案"
+
+    $prefProp.SetValue($null, [Enum]::Parse($langPrefType, "ZhCn"), $null)
+    Assert-True (($isZhProp.GetValue($null, $null) -eq $true) -and ($btnStartProp.GetValue($null, $null) -eq "开始定时关机")) "切换为 ZhCn 后 UI 词典正确返回中文文案"
+
+    # 验证中英文双格式 1074 备注都能跨语言无损解析
+    $pZh = New-Object object[] 3; $pZh[0] = "SleepTimer 定时关机：预计于 2026-12-02 23:45:00 关机（强制）"
+    $okZh = $parseMethod.Invoke($null, $pZh)
+    Assert-True ($okZh -eq $true -and $pZh[2] -eq $true -and $pZh[1].ToString("HH:mm:ss") -eq "23:45:00") "兼容解析中文强制关机备注"
+
+    $pEn = New-Object object[] 3; $pEn[0] = "SleepTimer: Scheduled shutdown at 2026-12-02 23:50:00 (Force)"
+    $okEn = $parseMethod.Invoke($null, $pEn)
+    Assert-True ($okEn -eq $true -and $pEn[2] -eq $true -and $pEn[1].ToString("HH:mm:ss") -eq "23:50:00") "兼容解析英文强制关机备注"
+
+    $pEnStd = New-Object object[] 3; $pEnStd[0] = "SleepTimer: Scheduled shutdown at 2026-12-02 22:15:00"
+    $okEnStd = $parseMethod.Invoke($null, $pEnStd)
+    Assert-True ($okEnStd -eq $true -and $pEnStd[2] -eq $false -and $pEnStd[1].ToString("HH:mm:ss") -eq "22:15:00") "兼容解析英文标准关机备注"
+
+    $prefProp.SetValue($null, [Enum]::Parse($langPrefType, "Auto"), $null)
+
     $passed = 1
     Write-Host ""
-    Write-Host "ALL 10 VERIFICATION SUITES PASSED!" -ForegroundColor Green
+    Write-Host "ALL 11 VERIFICATION SUITES PASSED!" -ForegroundColor Green
 }
 finally {
     Ensure-SystemIdle | Out-Null

@@ -42,21 +42,31 @@ namespace SleepTimer
                 }
 
                 bool startMinimized = false;
+                LanguagePreference? langOverride = null;
                 if (args != null)
                 {
                     for (int i = 0; i < args.Length; i++)
                     {
-                        if (string.Equals(args[i], "--minimized", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(args[i], "-m", StringComparison.OrdinalIgnoreCase))
+                        string arg = args[i] ?? "";
+                        if (string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(arg, "-m", StringComparison.OrdinalIgnoreCase))
                         {
                             startMinimized = true;
+                        }
+                        else if (string.Equals(arg, "--lang=en", StringComparison.OrdinalIgnoreCase))
+                        {
+                            langOverride = LanguagePreference.EnUs;
+                        }
+                        else if (string.Equals(arg, "--lang=zh", StringComparison.OrdinalIgnoreCase))
+                        {
+                            langOverride = LanguagePreference.ZhCn;
                         }
                     }
                 }
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainForm(startMinimized));
+                Application.Run(new MainForm(startMinimized, langOverride));
                 GC.KeepAlive(singleInstanceMutex);
             }
         }

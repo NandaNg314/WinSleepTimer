@@ -94,7 +94,7 @@ namespace SleepTimer
                 {
                     if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
                     {
-                        errorMessage = "未找到有效的可执行文件路径，无法设置开机自启动。";
+                        errorMessage = Strings.ErrInvalidExePath;
                         return false;
                     }
 
@@ -105,7 +105,7 @@ namespace SleepTimer
                     {
                         if (runKey == null)
                         {
-                            errorMessage = "无法打开当前用户启动项注册表键。";
+                            errorMessage = Strings.ErrOpenRunKey;
                             return false;
                         }
                         runKey.SetValue(ValueName, command, RegistryValueKind.String);
@@ -131,7 +131,7 @@ namespace SleepTimer
             }
             catch (Exception ex)
             {
-                errorMessage = "修改开机自启动失败：" + ex.Message;
+                errorMessage = string.Format(Strings.FmtErrStartupFailed, ex.Message);
                 return false;
             }
         }

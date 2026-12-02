@@ -27,7 +27,8 @@ namespace SleepTimer
         ThemeLight = 5,
         Check = 6,
         Alert = 7,
-        Info = 8
+        Info = 8,
+        Language = 9
     }
 
     internal static class DrawUtils
@@ -173,6 +174,13 @@ namespace SleepTimer
                             float dr = Math.Max(1.1f, strokeWidth * 0.65f);
                             g.FillEllipse(dot, cx - dr, cy - r * 0.48f - dr, dr * 2f, dr * 2f);
                         }
+                        break;
+
+                    case VectorIconKind.Language:
+                        // 极简地球仪线性图标（圆环 + 经线椭圆 + 纬线）
+                        g.DrawEllipse(pen, cx - r, cy - r, r * 2f, r * 2f);
+                        g.DrawEllipse(pen, cx - r * 0.46f, cy - r, r * 0.92f, r * 2f);
+                        g.DrawLine(pen, cx - r * 0.94f, cy, cx + r * 0.94f, cy);
                         break;
                 }
             }

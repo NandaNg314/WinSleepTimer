@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Version = "2.1.0",
+    [string]$Version = "2.2.0",
     [switch]$RebuildIcon,
     [switch]$PortableOnly,
     [switch]$Run
@@ -196,6 +196,7 @@ $artifacts = @($PortableZip)
 if (-not $PortableOnly -and (Test-Path $InstallerDir)) {
     Write-Host "[4/4] 正在编译安装版 SleepTimer-Setup.exe..."
     $setupSources = @(
+        (Join-Path $SrcDir "Strings.cs"),
         (Join-Path $SrcDir "Theme.cs"),
         (Join-Path $SrcDir "Controls.cs"),
         (Join-Path $SrcDir "StartupManager.cs")

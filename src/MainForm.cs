@@ -16,12 +16,14 @@ namespace SleepTimer
         private readonly bool startMinimized;
 
         private ThemePreference themePreference;
+        private LanguagePreference languagePreference;
         private ThemePalette palette;
         private float dpiScale = 1f;
 
         // 顶部工具栏
         private Panel headerPanel;
         private ModernButton btnSyncNow;
+        private ModernButton btnLangToggle;
         private ModernButton btnThemeToggle;
 
         // Hero 状态卡片
@@ -62,7 +64,13 @@ namespace SleepTimer
         private Timer uiTimer;
         private NotifyIcon trayIcon;
         private ContextMenuStrip trayMenu;
+        private ToolStripMenuItem trayShowItem;
+        private ToolStripMenuItem trayQuick30Item;
+        private ToolStripMenuItem trayQuick60Item;
+        private ToolStripMenuItem trayQuick120Item;
         private ToolStripMenuItem trayCancelItem;
+        private ToolStripMenuItem traySyncItem;
+        private ToolStripMenuItem trayExitItem;
         private IntPtr currentTrayHIcon;
 
         // 运行态追踪
@@ -75,16 +83,16 @@ namespace SleepTimer
         private bool initializing = true;
 
         private static readonly int[] AfterPresets = new int[] { 30, 60, 120, 240 };
-        private static readonly string[] AfterPresetLabels = new string[] { "30 分钟", "1 小时", "2 小时", "4 小时" };
-        private static readonly string[] AtPresetLabels = new string[] { "+30 分", "23:00", "00:00", "01:00" };
 
-        public MainForm(bool startMinimized)
+        public MainForm(bool startMinimized, LanguagePreference? langOverride)
         {
             this.startMinimized = startMinimized;
             syncService = new ShutdownSyncService();
 
             PersistedState saved = syncService.Settings;
             themePreference = (ThemePreference)saved.ThemeMode;
+            languagePreference = langOverride.HasValue ? langOverride.Value : (LanguagePreference)saved.LanguageMode;
+            Strings.CurrentPreference = languagePreference;
             palette = ThemeHelper.Resolve(themePreference);
 
             SetStyle(
@@ -113,6 +121,7 @@ namespace SleepTimer
             BuildTray();
 
             dpiScale = ThemeHelper.GetWindowDpiScale(Handle);
+            ApplyLocalizedTexts();
             ApplyThemeAndLayout();
 
             syncService.SyncChanged += SyncService_SyncChanged;
@@ -250,7 +259,7 @@ namespace SleepTimer
             toolTip.InitialDelay = 350;
             toolTip.ReshowDelay = 150;
 
-            // 1. 顶部精简栏（自绘品牌图标 + 标题 + 同步状态 + 同步/主题图标按钮）
+            // 1. 顶部精简栏（品牌图标 + 标题 + 同步状态 + 同步/语言/主题 3 枚矢量微图标按钮）
             headerPanel = new Panel();
             headerPanel.Paint += HeaderPanel_Paint;
             Controls.Add(headerPanel);
@@ -261,7 +270,13 @@ namespace SleepTimer
             btnSyncNow.CornerRadius = 7f;
             btnSyncNow.Click += delegate { TriggerManualSync(); };
             headerPanel.Controls.Add(btnSyncNow);
-            toolTip.SetToolTip(btnSyncNow, "立刻与系统同步关机状态 (F5)");
+
+            btnLangToggle = new ModernButton();
+            btnLangToggle.Variant = ModernButtonVariant.IconOnly;
+            btnLangToggle.IconKind = VectorIconKind.Language;
+            btnLangToggle.CornerRadius = 7f;
+            btnLangToggle.Click += delegate { CycleLanguagePreference(); };
+            headerPanel.Controls.Add(btnLangToggle);
 
             btnThemeToggle = new ModernButton();
             btnThemeToggle.Variant = ModernButtonVariant.IconOnly;
@@ -278,7 +293,7 @@ namespace SleepTimer
             Controls.Add(configCard);
 
             modeSegment = new SegmentedControl();
-            modeSegment.Items = new string[] { "倒计时关机", "指定时刻关机" };
+            modeSegment.Items = new string[] { Strings.ModeCountdown, Strings.ModeSpecificTime };
             modeSegment.SelectedIndex = saved.ModeIndex;
             modeSegment.SelectedIndexChanged += delegate
             {
@@ -306,7 +321,6 @@ namespace SleepTimer
             afterPanel.Controls.Add(stepperMinutes);
 
             lblMinutesUnit = new Label();
-            lblMinutesUnit.Text = "分钟后关机";
             lblMinutesUnit.TextAlign = ContentAlignment.MiddleLeft;
             afterPanel.Controls.Add(lblMinutesUnit);
 
@@ -317,7 +331,6 @@ namespace SleepTimer
                 ModernButton pill = new ModernButton();
                 pill.Variant = ModernButtonVariant.Pill;
                 pill.CornerRadius = 8f;
-                pill.Text = AfterPresetLabels[i];
                 pill.Tag = presetMinutes;
                 pill.Click += delegate
                 {
@@ -368,14 +381,13 @@ namespace SleepTimer
             };
             atPanel.Controls.Add(stepperMinute);
 
-            atQuickButtons = new ModernButton[AtPresetLabels.Length];
-            for (int i = 0; i < AtPresetLabels.Length; i++)
+            atQuickButtons = new ModernButton[4];
+            for (int i = 0; i < 4; i++)
             {
                 int idx = i;
                 ModernButton pill = new ModernButton();
                 pill.Variant = ModernButtonVariant.Pill;
                 pill.CornerRadius = 8f;
-                pill.Text = AtPresetLabels[i];
                 pill.Click += delegate { ApplyAtQuickPreset(idx); };
                 atPanel.Controls.Add(pill);
                 atQuickButtons[i] = pill;
@@ -394,44 +406,36 @@ namespace SleepTimer
             Controls.Add(optionsCard);
 
             toggleForce = new ModernToggleRow();
-            toggleForce.Title = "强制关闭未保存的程序 (/f)";
             toggleForce.SetCheckedSilent(saved.ForceClose);
             toggleForce.CheckedChanged += delegate { SaveCurrentPreferences(); };
             optionsCard.Controls.Add(toggleForce);
-            toolTip.SetToolTip(toggleForce, "开启后到点将强制终止未保存的窗口，不弹出确认拦截");
 
             optionsDivider = new Panel();
             optionsCard.Controls.Add(optionsDivider);
 
             toggleTray = new ModernToggleRow();
-            toggleTray.Title = "关闭窗口时最小化到托盘";
             toggleTray.SetCheckedSilent(saved.MinimizeToTrayOnClose);
             toggleTray.CheckedChanged += delegate { SaveCurrentPreferences(); };
             optionsCard.Controls.Add(toggleTray);
-            toolTip.SetToolTip(toggleTray, "关闭窗口后常驻托盘持续同步系统状态，不中断已设定的定时关机");
 
             optionsDivider2 = new Panel();
             optionsCard.Controls.Add(optionsDivider2);
 
             toggleAutoStart = new ModernToggleRow();
-            toggleAutoStart.Title = "开机自启动（静默驻留托盘）";
             SyncAutoStartToggleFromRegistry();
             toggleAutoStart.CheckedChanged += ToggleAutoStart_CheckedChanged;
             optionsCard.Controls.Add(toggleAutoStart);
-            toolTip.SetToolTip(toggleAutoStart, "登录 Windows 后自动静默启动至系统托盘（无需管理员权限）");
 
             // 5. 主次操作按钮
             btnStart = new ModernButton();
             btnStart.Variant = ModernButtonVariant.Primary;
             btnStart.CornerRadius = 10f;
-            btnStart.Text = "开始定时关机";
             btnStart.Click += delegate { ExecuteSchedule(); };
             Controls.Add(btnStart);
 
             btnCancel = new ModernButton();
             btnCancel.Variant = ModernButtonVariant.Danger;
             btnCancel.CornerRadius = 10f;
-            btnCancel.Text = "取消定时关机";
             btnCancel.Click += delegate { ExecuteCancel(false); };
             Controls.Add(btnCancel);
 
@@ -450,34 +454,33 @@ namespace SleepTimer
             trayMenu = new ContextMenuStrip();
             trayMenu.ShowImageMargin = false;
 
-            ToolStripMenuItem showItem = new ToolStripMenuItem("显示 SleepTimer");
-            showItem.Font = new Font(ThemeHelper.GetUiFontFamily(), 9f, FontStyle.Bold);
-            showItem.Click += delegate { RestoreFromTray(); };
-            trayMenu.Items.Add(showItem);
+            trayShowItem = new ToolStripMenuItem();
+            trayShowItem.Click += delegate { RestoreFromTray(); };
+            trayMenu.Items.Add(trayShowItem);
 
             trayMenu.Items.Add(new ToolStripSeparator());
 
-            AddTrayQuickItem("30 分钟后关机", 30);
-            AddTrayQuickItem("1 小时后关机", 60);
-            AddTrayQuickItem("2 小时后关机", 120);
+            trayQuick30Item = AddTrayQuickItem(30);
+            trayQuick60Item = AddTrayQuickItem(60);
+            trayQuick120Item = AddTrayQuickItem(120);
 
-            trayCancelItem = new ToolStripMenuItem("取消定时关机");
+            trayCancelItem = new ToolStripMenuItem();
             trayCancelItem.Click += delegate { ExecuteCancel(true); };
             trayMenu.Items.Add(trayCancelItem);
 
             trayMenu.Items.Add(new ToolStripSeparator());
 
-            ToolStripMenuItem syncItem = new ToolStripMenuItem("立刻与系统同步");
-            syncItem.Click += delegate { TriggerManualSync(); };
-            trayMenu.Items.Add(syncItem);
+            traySyncItem = new ToolStripMenuItem();
+            traySyncItem.Click += delegate { TriggerManualSync(); };
+            trayMenu.Items.Add(traySyncItem);
 
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("退出程序");
-            exitItem.Click += delegate
+            trayExitItem = new ToolStripMenuItem();
+            trayExitItem.Click += delegate
             {
                 allowExit = true;
                 Close();
             };
-            trayMenu.Items.Add(exitItem);
+            trayMenu.Items.Add(trayExitItem);
 
             trayIcon = new NotifyIcon();
             trayIcon.ContextMenuStrip = trayMenu;
@@ -486,9 +489,9 @@ namespace SleepTimer
             trayIcon.DoubleClick += delegate { RestoreFromTray(); };
         }
 
-        private void AddTrayQuickItem(string label, int minutes)
+        private ToolStripMenuItem AddTrayQuickItem(int minutes)
         {
-            ToolStripMenuItem item = new ToolStripMenuItem(label);
+            ToolStripMenuItem item = new ToolStripMenuItem();
             item.Click += delegate
             {
                 DateTime target = DateTime.Now.AddMinutes(minutes);
@@ -516,6 +519,59 @@ namespace SleepTimer
                 }
             };
             trayMenu.Items.Add(item);
+            return item;
+        }
+
+        private void ApplyLocalizedTexts()
+        {
+            Strings.CurrentPreference = languagePreference;
+
+            toolTip.SetToolTip(btnSyncNow, Strings.TipSyncNow);
+            toolTip.SetToolTip(btnLangToggle, string.Format(
+                CultureInfo.InvariantCulture,
+                Strings.FmtTipLanguage,
+                Strings.GetLanguageDisplayName(languagePreference)));
+
+            modeSegment.Items = new string[] { Strings.ModeCountdown, Strings.ModeSpecificTime };
+            lblMinutesUnit.Text = Strings.MinutesUnit;
+
+            string[] afterLabels = Strings.AfterPresetLabels;
+            for (int i = 0; i < afterQuickButtons.Length && i < afterLabels.Length; i++)
+            {
+                afterQuickButtons[i].Text = afterLabels[i];
+            }
+
+            string[] atLabels = Strings.AtPresetLabels;
+            for (int i = 0; i < atQuickButtons.Length && i < atLabels.Length; i++)
+            {
+                atQuickButtons[i].Text = atLabels[i];
+            }
+
+            toggleForce.Title = Strings.OptForceClose;
+            toolTip.SetToolTip(toggleForce, Strings.TipForceClose);
+
+            toggleTray.Title = Strings.OptMinToTray;
+            toolTip.SetToolTip(toggleTray, Strings.TipMinToTray);
+
+            toggleAutoStart.Title = Strings.OptAutoStart;
+            SyncAutoStartToggleFromRegistry();
+
+            btnCancel.Text = Strings.BtnCancel;
+
+            if (trayShowItem != null)
+            {
+                trayShowItem.Text = Strings.TrayShow;
+                trayShowItem.Font = new Font(ThemeHelper.GetUiFontFamily(), 9f, FontStyle.Bold);
+                trayQuick30Item.Text = Strings.TrayQuick30;
+                trayQuick60Item.Text = Strings.TrayQuick60;
+                trayQuick120Item.Text = Strings.TrayQuick120;
+                trayCancelItem.Text = Strings.BtnCancel;
+                traySyncItem.Text = Strings.TraySyncNow;
+                trayExitItem.Text = Strings.TrayExit;
+            }
+
+            UpdateThemeToggleButton();
+            UpdatePreviewText(true);
         }
 
         private void ApplyThemeAndLayout()
@@ -533,15 +589,18 @@ namespace SleepTimer
             int contentW = ClientSize.Width - padX * 2;
             string uiFontName = ThemeHelper.GetUiFontFamily();
 
-            // 1. Header
+            // 1. Header（右侧 3 个 28x28 图标按钮：同步 / 语言 / 主题）
             headerPanel.BackColor = palette.CanvasBg;
             headerPanel.SetBounds(padX, S(12), contentW, S(28));
 
             int iconBtnSz = S(28);
+            int iconGap = S(5);
             btnThemeToggle.SetBounds(contentW - iconBtnSz, 0, iconBtnSz, iconBtnSz);
-            btnSyncNow.SetBounds(contentW - iconBtnSz * 2 - S(6), 0, iconBtnSz, iconBtnSz);
+            btnLangToggle.SetBounds(contentW - iconBtnSz * 2 - iconGap, 0, iconBtnSz, iconBtnSz);
+            btnSyncNow.SetBounds(contentW - iconBtnSz * 3 - iconGap * 2, 0, iconBtnSz, iconBtnSz);
 
             btnSyncNow.ApplyTheme(palette, dpiScale);
+            btnLangToggle.ApplyTheme(palette, dpiScale);
             btnThemeToggle.ApplyTheme(palette, dpiScale);
             UpdateThemeToggleButton();
 
@@ -689,8 +748,8 @@ namespace SleepTimer
                 g.DrawString("SleepTimer", titleFont, titleBrush, tx, ty, StringFormat.GenericTypographic);
 
                 string syncTag = (currentSnapshot != null && currentSnapshot.EventLogAvailable)
-                    ? "系统已同步"
-                    : "本地模式";
+                    ? Strings.HeaderSynced
+                    : Strings.HeaderLocalMode;
                 SizeF subSz = g.MeasureString(syncTag, subFont, 200, StringFormat.GenericTypographic);
                 float sx = tx + titleSz.Width + 8f * dpiScale;
                 float sy = (headerPanel.Height - subSz.Height) / 2f + 0.5f * dpiScale;
@@ -794,15 +853,15 @@ namespace SleepTimer
 
             DateTime target = ComputeTargetLocalTime();
             TimeSpan diff = target - now;
-            string dayPrefix = target.Date == DateTime.Today ? "今天"
-                : (target.Date == DateTime.Today.AddDays(1) ? "明天" : target.ToString("MM-dd", CultureInfo.InvariantCulture));
+            string dayPrefix = target.Date == DateTime.Today ? Strings.DayToday
+                : (target.Date == DateTime.Today.AddDays(1) ? Strings.DayTomorrow : target.ToString("MM-dd", CultureInfo.InvariantCulture));
 
             lblPreview.Text = string.Format(
                 CultureInfo.InvariantCulture,
-                "预计 {0} {1} 关机 · {2}",
+                Strings.FmtPreview,
                 dayPrefix,
                 target.ToString("HH:mm", CultureInfo.InvariantCulture),
-                ShutdownSyncService.FormatDurationChinese(diff));
+                Strings.FormatDuration(diff));
         }
 
         private void ExecuteSchedule()
@@ -854,11 +913,26 @@ namespace SleepTimer
             RefreshAllUi(true);
 
             string msg = snap.Kind == SyncStateKind.Scheduled
-                ? "已同步：系统存在进行中的定时关机"
+                ? Strings.ToastManualSyncScheduled
                 : (snap.Kind == SyncStateKind.ExternalScheduled
-                    ? "已同步：检测到外部发起的关机计划"
-                    : "已同步：当前系统无待执行的关机计划");
+                    ? Strings.ToastManualSyncExternal
+                    : Strings.ToastManualSyncIdle);
             ShowToast(msg, VectorIconKind.Info, palette.Accent, 2400);
+        }
+
+        private void CycleLanguagePreference()
+        {
+            int next = ((int)languagePreference + 1) % 3;
+            languagePreference = (LanguagePreference)next;
+            Strings.CurrentPreference = languagePreference;
+            SaveCurrentPreferences();
+            ApplyLocalizedTexts();
+            ApplyThemeAndLayout();
+            ShowToast(
+                string.Format(CultureInfo.InvariantCulture, Strings.FmtToastLanguageChanged, Strings.GetLanguageDisplayName(languagePreference)),
+                VectorIconKind.Info,
+                palette.Accent,
+                2200);
         }
 
         private void CycleThemePreference()
@@ -867,8 +941,11 @@ namespace SleepTimer
             themePreference = (ThemePreference)next;
             SaveCurrentPreferences();
             ApplyThemeAndLayout();
-            ShowToast("主题已切换为：" + ThemeHelper.GetPreferenceDisplayName(themePreference),
-                VectorIconKind.Info, palette.Accent, 2200);
+            ShowToast(
+                string.Format(CultureInfo.InvariantCulture, Strings.FmtToastThemeChanged, ThemeHelper.GetPreferenceDisplayName(themePreference)),
+                VectorIconKind.Info,
+                palette.Accent,
+                2200);
         }
 
         private void UpdateThemeToggleButton()
@@ -878,7 +955,7 @@ namespace SleepTimer
             else btnThemeToggle.IconKind = VectorIconKind.ThemeAuto;
 
             toolTip.SetToolTip(btnThemeToggle,
-                "切换主题（当前：" + ThemeHelper.GetPreferenceDisplayName(themePreference) + "）");
+                string.Format(CultureInfo.InvariantCulture, Strings.FmtTipTheme, ThemeHelper.GetPreferenceDisplayName(themePreference)));
         }
 
         private void SyncService_SyncChanged(object sender, SyncChangedEventArgs e)
@@ -903,7 +980,7 @@ namespace SleepTimer
                         }
                         else
                         {
-                            trayIcon.ShowBalloonTip(2500, "SleepTimer 状态同步", e.Notice,
+                            trayIcon.ShowBalloonTip(2500, Strings.TraySyncTitle, e.Notice,
                                 e.IsWarningNotice ? ToolTipIcon.Warning : ToolTipIcon.Info);
                         }
                     }
@@ -979,67 +1056,67 @@ namespace SleepTimer
                 Color dotColor = remainSec <= 60
                     ? palette.StatusRed
                     : (remainSec <= 300 ? palette.StatusAmber : palette.StatusGreen);
-                string badge = remainSec <= 60 ? "即将关机" : "定时运行中";
-                string rightMeta = currentSnapshot.ForceClose ? "强制关闭 /f" : "标准关机";
-                string sub = "将于 " + ShutdownSyncService.FormatFriendlyTarget(targetLocal) + " 关机";
+                string badge = remainSec <= 60 ? Strings.BadgeImminent : Strings.BadgeScheduled;
+                string rightMeta = currentSnapshot.ForceClose ? Strings.MetaForceMode : Strings.MetaStandardMode;
+                string sub = string.Format(CultureInfo.InvariantCulture, Strings.FmtShutdownAt, Strings.FormatFriendlyTarget(targetLocal));
                 float progress = currentSnapshot.TotalSeconds > 0
                     ? Math.Max(0f, Math.Min(1f, (float)remainSec / currentSnapshot.TotalSeconds))
                     : 0f;
 
                 heroCard.SetDisplay(badge, rightMeta, timeText, sub, dotColor, true, true, progress);
 
-                btnStart.Text = "更新定时计划";
+                btnStart.Text = Strings.BtnUpdate;
                 btnCancel.Enabled = true;
                 trayCancelItem.Enabled = true;
 
                 UpdateTrayPresentation(SyncStateKind.Scheduled, dotColor,
-                    string.Format(CultureInfo.InvariantCulture, "SleepTimer · 剩余 {0}", timeText));
+                    string.Format(CultureInfo.InvariantCulture, Strings.FmtTrayTipRemaining, timeText));
             }
             else if (currentSnapshot.Kind == SyncStateKind.ExternalScheduled)
             {
                 lastDisplayedRemainingSec = int.MinValue;
-                string proc = string.IsNullOrEmpty(currentSnapshot.ExternalProcess) ? "外部程序" : currentSnapshot.ExternalProcess;
+                string proc = string.IsNullOrEmpty(currentSnapshot.ExternalProcess)
+                    ? Strings.ExternalFallbackProc
+                    : currentSnapshot.ExternalProcess;
                 string timeInfo = currentSnapshot.ExternalCreatedUtc.HasValue
                     ? currentSnapshot.ExternalCreatedUtc.Value.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)
-                    : "刚刚";
-                string shutType = string.IsNullOrEmpty(currentSnapshot.ExternalShutdownType) ? "关机" : currentSnapshot.ExternalShutdownType;
+                    : Strings.ExternalFallbackTime;
 
                 heroCard.SetDisplay(
-                    "外部" + shutType + "计划",
+                    Strings.BadgeExternal,
                     proc,
-                    "待执行中",
-                    string.Format(CultureInfo.InvariantCulture, "由 {0} 于 {1} 发起，可点击下方取消或覆盖", proc, timeInfo),
+                    Strings.MainExternalTitle,
+                    string.Format(CultureInfo.InvariantCulture, Strings.FmtExternalSubtitle, proc, timeInfo),
                     palette.StatusAmber,
                     true,
                     false,
                     1f);
 
-                btnStart.Text = "覆盖为新定时";
+                btnStart.Text = Strings.BtnOverride;
                 btnCancel.Enabled = true;
                 trayCancelItem.Enabled = true;
 
-                UpdateTrayPresentation(SyncStateKind.ExternalScheduled, palette.StatusAmber,
-                    "SleepTimer · 检测到外部关机计划");
+                UpdateTrayPresentation(SyncStateKind.ExternalScheduled, palette.StatusAmber, Strings.TrayTipExternal);
             }
             else
             {
                 lastDisplayedRemainingSec = int.MinValue;
-                string syncMeta = currentSnapshot.EventLogAvailable ? "系统事件实时同步" : "本地同步模式";
+                string syncMeta = currentSnapshot.EventLogAvailable ? Strings.MetaLiveSync : Strings.MetaLocalSync;
                 heroCard.SetDisplay(
-                    "空闲中",
+                    Strings.BadgeIdle,
                     syncMeta,
                     "--:--:--",
-                    "系统当前无待执行的定时关机",
+                    Strings.MainIdleSubtitle,
                     palette.StatusIdle,
                     false,
                     true,
                     0f);
 
-                btnStart.Text = "开始定时关机";
+                btnStart.Text = Strings.BtnStart;
                 btnCancel.Enabled = false;
                 trayCancelItem.Enabled = false;
 
-                UpdateTrayPresentation(SyncStateKind.Idle, null, "SleepTimer · 空闲中");
+                UpdateTrayPresentation(SyncStateKind.Idle, null, Strings.TrayTipIdle);
             }
 
             headerPanel.Invalidate();
@@ -1091,8 +1168,8 @@ namespace SleepTimer
             {
                 trayTipShownOnce = true;
                 string tip = currentSnapshot != null && currentSnapshot.Kind == SyncStateKind.Scheduled
-                    ? "窗口已最小化到托盘，定时关机与状态同步在后台继续运行。"
-                    : "窗口已最小化到托盘，单击托盘图标可随时恢复。";
+                    ? Strings.TrayBalloonHiddenActive
+                    : Strings.TrayBalloonHiddenIdle;
                 trayIcon.ShowBalloonTip(2000, "SleepTimer", tip, ToolTipIcon.Info);
             }
         }
@@ -1133,15 +1210,15 @@ namespace SleepTimer
 
             if (st.IsDisabledByTaskManager)
             {
-                toolTip.SetToolTip(toggleAutoStart, "当前在 Windows 任务管理器「启动应用」中被禁用，重新打开即可恢复启用");
+                toolTip.SetToolTip(toggleAutoStart, Strings.TipAutoStartDisabledByTaskMgr);
             }
             else if (st.PointsToDifferentPath && !string.IsNullOrEmpty(st.RegisteredExePath))
             {
-                toolTip.SetToolTip(toggleAutoStart, "检测到旧自启动指向另一路径，打开后将同步更新为当前程序位置");
+                toolTip.SetToolTip(toggleAutoStart, Strings.TipAutoStartDiffPath);
             }
             else
             {
-                toolTip.SetToolTip(toggleAutoStart, "登录 Windows 后自动静默启动至系统托盘（无需管理员权限）");
+                toolTip.SetToolTip(toggleAutoStart, Strings.TipAutoStart);
             }
         }
 
@@ -1155,17 +1232,17 @@ namespace SleepTimer
                 SyncAutoStartToggleFromRegistry();
                 if (wantEnable)
                 {
-                    ShowToast("已开启开机自启动（登录后将静默驻留托盘）", VectorIconKind.Check, palette.StatusGreen, 2800);
+                    ShowToast(Strings.ToastAutoStartOn, VectorIconKind.Check, palette.StatusGreen, 2800);
                 }
                 else
                 {
-                    ShowToast("已关闭开机自启动", VectorIconKind.Info, palette.Accent, 2400);
+                    ShowToast(Strings.ToastAutoStartOff, VectorIconKind.Info, palette.Accent, 2400);
                 }
             }
             else
             {
                 toggleAutoStart.SetCheckedSilent(!wantEnable);
-                ShowToast(errorMessage ?? "设置开机自启动失败", VectorIconKind.Alert, palette.StatusRed, 4000);
+                ShowToast(errorMessage ?? Strings.ToastAutoStartFail, VectorIconKind.Alert, palette.StatusRed, 4000);
             }
         }
 
@@ -1179,7 +1256,8 @@ namespace SleepTimer
                 stepperMinute.Value,
                 toggleForce.Checked,
                 themePreference,
-                toggleTray.Checked);
+                toggleTray.Checked,
+                languagePreference);
         }
 
         protected override void Dispose(bool disposing)

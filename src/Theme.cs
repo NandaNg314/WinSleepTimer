@@ -204,7 +204,8 @@ namespace SleepTimer
         private const int DwmwcpRound = 2;
 
         private static string cachedDisplayFontFamily;
-        private static string cachedUiFontFamily;
+        private static string cachedZhUiFontFamily;
+        private static string cachedEnUiFontFamily;
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -245,9 +246,7 @@ namespace SleepTimer
 
         public static string GetPreferenceDisplayName(ThemePreference preference)
         {
-            if (preference == ThemePreference.Dark) return "深色";
-            if (preference == ThemePreference.Light) return "浅色";
-            return "跟随系统";
+            return Strings.GetThemeDisplayName(preference);
         }
 
         public static void ApplyWindowChrome(IntPtr hwnd, ThemePalette palette)
@@ -324,14 +323,30 @@ namespace SleepTimer
 
         public static string GetUiFontFamily()
         {
-            if (cachedUiFontFamily != null) return cachedUiFontFamily;
-            cachedUiFontFamily = PickInstalledFont(new string[]
+            if (Strings.IsChinese)
             {
-                "Microsoft YaHei UI",
-                "Segoe UI Variable Text",
-                "Segoe UI"
-            });
-            return cachedUiFontFamily;
+                if (cachedZhUiFontFamily == null)
+                {
+                    cachedZhUiFontFamily = PickInstalledFont(new string[]
+                    {
+                        "Microsoft YaHei UI",
+                        "Segoe UI Variable Text",
+                        "Segoe UI"
+                    });
+                }
+                return cachedZhUiFontFamily;
+            }
+
+            if (cachedEnUiFontFamily == null)
+            {
+                cachedEnUiFontFamily = PickInstalledFont(new string[]
+                {
+                    "Segoe UI Variable Text",
+                    "Segoe UI",
+                    "Microsoft YaHei UI"
+                });
+            }
+            return cachedEnUiFontFamily;
         }
 
         public static Color Blend(Color bg, Color fg, float alpha)

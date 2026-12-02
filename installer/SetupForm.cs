@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -31,6 +32,7 @@ namespace SleepTimer.Setup
             bool enableAutoStart = false;
             bool purgeUserData = false;
             string customDir = null;
+            LanguagePreference langPref = LanguagePreference.Auto;
 
             string exeName = Path.GetFileNameWithoutExtension(Application.ExecutablePath) ?? "";
             if (exeName.IndexOf("uninstall", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -49,12 +51,16 @@ namespace SleepTimer.Setup
                     else if (Eq(a, "--no-startmenu")) createStartMenu = false;
                     else if (Eq(a, "--autostart")) enableAutoStart = true;
                     else if (Eq(a, "--purge")) purgeUserData = true;
+                    else if (Eq(a, "--lang=en")) langPref = LanguagePreference.EnUs;
+                    else if (Eq(a, "--lang=zh")) langPref = LanguagePreference.ZhCn;
                     else if (a.StartsWith("--dir=", StringComparison.OrdinalIgnoreCase))
                         customDir = a.Substring(6).Trim('"');
                     else if (a.StartsWith("/D=", StringComparison.OrdinalIgnoreCase))
                         customDir = a.Substring(3).Trim('"');
                 }
             }
+
+            Strings.CurrentPreference = langPref;
 
             if (silentMode)
             {
@@ -86,7 +92,7 @@ namespace SleepTimer.Setup
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new SetupForm(uninstallMode, customDir));
+            Application.Run(new SetupForm(uninstallMode, customDir, langPref));
             return 0;
         }
 
@@ -120,13 +126,17 @@ namespace SleepTimer.Setup
         private readonly ExistingInstallInfo existingInstall;
         private readonly int logicalHeight;
 
+        private LanguagePreference languagePreference;
         private ThemePalette palette;
         private float dpiScale = 1f;
         private bool finished;
         private string installedExePath;
+        private string lastDoneMessage;
 
-        // 顶部品牌区
+        // 顶部品牌区与语言切换按钮
         private Panel headerPanel;
+        private ModernButton btnLangToggle;
+        private ToolTip toolTip;
 
         // 安装视图控件
         private RoundedCardPanel pathCard;
@@ -161,9 +171,11 @@ namespace SleepTimer.Setup
         private ModernButton btnSecondary;
         private ToastBanner toast;
 
-        public SetupForm(bool uninstallMode, string customDir)
+        public SetupForm(bool uninstallMode, string customDir, LanguagePreference initialLang)
         {
             isUninstallMode = uninstallMode;
+            languagePreference = initialLang;
+            Strings.CurrentPreference = languagePreference;
             existingInstall = InstallerEngine.DetectExistingInstall();
             logicalHeight = isUninstallMode ? 356 : 478;
             palette = ThemeHelper.Resolve(ThemePreference.Auto);
@@ -178,7 +190,6 @@ namespace SleepTimer.Setup
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            Text = isUninstallMode ? "卸载 SleepTimer" : "SleepTimer 安装程序";
 
             try
             {
@@ -188,6 +199,7 @@ namespace SleepTimer.Setup
 
             BuildUi(customDir);
             dpiScale = ThemeHelper.GetWindowDpiScale(Handle);
+            ApplyLocalizedTexts();
             ApplyThemeAndLayout();
 
             SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
@@ -207,7 +219,6 @@ namespace SleepTimer.Setup
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            // 避免路径文本框默认蓝底全选高亮，将初始焦点自然落在主操作按钮上
             if (txtInstallDir != null)
             {
                 txtInstallDir.SelectionStart = 0;
@@ -235,18 +246,26 @@ namespace SleepTimer.Setup
 
         private void BuildUi(string customDir)
         {
+            toolTip = new ToolTip();
+            toolTip.InitialDelay = 300;
+
             headerPanel = new Panel();
             headerPanel.Paint += HeaderPanel_Paint;
             Controls.Add(headerPanel);
 
+            btnLangToggle = new ModernButton();
+            btnLangToggle.Variant = ModernButtonVariant.IconOnly;
+            btnLangToggle.IconKind = VectorIconKind.Language;
+            btnLangToggle.CornerRadius = 7f;
+            btnLangToggle.Click += delegate { ToggleLanguage(); };
+            headerPanel.Controls.Add(btnLangToggle);
+
             if (!isUninstallMode)
             {
-                // 安装位置卡片
                 pathCard = new RoundedCardPanel();
                 Controls.Add(pathCard);
 
                 lblPathTitle = new Label();
-                lblPathTitle.Text = "安装位置";
                 pathCard.Controls.Add(lblPathTitle);
 
                 pathInputWrap = new Panel();
@@ -263,23 +282,17 @@ namespace SleepTimer.Setup
                 btnBrowse = new ModernButton();
                 btnBrowse.Variant = ModernButtonVariant.Neutral;
                 btnBrowse.CornerRadius = 8f;
-                btnBrowse.Text = "浏览";
                 btnBrowse.Click += BtnBrowse_Click;
                 pathCard.Controls.Add(btnBrowse);
 
                 lblPathHint = new Label();
-                lblPathHint.Text = existingInstall.IsInstalled
-                    ? "已检测到旧版 v" + existingInstall.InstalledVersion + "，安装将无缝覆盖升级并保留个人配置"
-                    : "仅安装至当前用户目录，无需管理员权限 · 约占 250 KB";
                 lblPathHint.AutoEllipsis = true;
                 pathCard.Controls.Add(lblPathHint);
 
-                // 安装选项卡片
                 optionsCard = new RoundedCardPanel();
                 Controls.Add(optionsCard);
 
                 toggleDesktop = new ModernToggleRow();
-                toggleDesktop.Title = "创建桌面快捷方式";
                 toggleDesktop.SetCheckedSilent(true);
                 optionsCard.Controls.Add(toggleDesktop);
 
@@ -287,7 +300,6 @@ namespace SleepTimer.Setup
                 optionsCard.Controls.Add(div1);
 
                 toggleStartMenu = new ModernToggleRow();
-                toggleStartMenu.Title = "添加到开始菜单";
                 toggleStartMenu.SetCheckedSilent(true);
                 optionsCard.Controls.Add(toggleStartMenu);
 
@@ -295,35 +307,26 @@ namespace SleepTimer.Setup
                 optionsCard.Controls.Add(div2);
 
                 toggleAutoStart = new ModernToggleRow();
-                toggleAutoStart.Title = "随 Windows 开机自启动（静默驻留托盘）";
                 bool hadStartup = existingInstall.IsInstalled && StartupManager.HasAnyRegisteredEntry();
                 toggleAutoStart.SetCheckedSilent(hadStartup);
                 optionsCard.Controls.Add(toggleAutoStart);
             }
             else
             {
-                // 卸载确认卡片
                 uninstallCard = new RoundedCardPanel();
                 Controls.Add(uninstallCard);
 
-                string targetDir = existingInstall.IsInstalled
-                    ? existingInstall.InstallDir
-                    : Path.GetDirectoryName(Application.ExecutablePath);
-
                 lblUninstallInfo = new Label();
-                lblUninstallInfo.Text = "将关闭运行中的 SleepTimer，移除程序文件、桌面与开始菜单快捷方式及开机自启动项。\n安装位置：" + targetDir;
                 uninstallCard.Controls.Add(lblUninstallInfo);
 
                 divUninstall = new Panel();
                 uninstallCard.Controls.Add(divUninstall);
 
                 togglePurgeData = new ModernToggleRow();
-                togglePurgeData.Title = "同时清除个人偏好设置与状态缓存";
                 togglePurgeData.SetCheckedSilent(false);
                 uninstallCard.Controls.Add(togglePurgeData);
             }
 
-            // 完成页卡片（初始隐藏）
             doneCard = new RoundedCardPanel();
             doneCard.Visible = false;
             doneCard.Paint += DoneCard_Paint;
@@ -341,30 +344,81 @@ namespace SleepTimer.Setup
             doneCard.Controls.Add(divDone);
 
             toggleLaunchAfter = new ModernToggleRow();
-            toggleLaunchAfter.Title = "完成后立即启动 SleepTimer";
             toggleLaunchAfter.SetCheckedSilent(true);
             doneCard.Controls.Add(toggleLaunchAfter);
 
-            // 底部主次操作按钮
             btnPrimary = new ModernButton();
             btnPrimary.Variant = isUninstallMode ? ModernButtonVariant.Danger : ModernButtonVariant.Primary;
             btnPrimary.CornerRadius = 10f;
-            btnPrimary.Text = isUninstallMode
-                ? "确认卸载"
-                : (existingInstall.IsInstalled ? "立即升级" : "立即安装");
             btnPrimary.Click += BtnPrimary_Click;
             Controls.Add(btnPrimary);
 
             btnSecondary = new ModernButton();
             btnSecondary.Variant = ModernButtonVariant.Neutral;
             btnSecondary.CornerRadius = 10f;
-            btnSecondary.Text = "取消";
             btnSecondary.Click += delegate { Close(); };
             Controls.Add(btnSecondary);
 
             toast = new ToastBanner();
             Controls.Add(toast);
             toast.BringToFront();
+        }
+
+        private void ApplyLocalizedTexts()
+        {
+            Strings.CurrentPreference = languagePreference;
+            Text = isUninstallMode ? Strings.UninstallWindowTitle : Strings.SetupWindowTitle;
+
+            toolTip.SetToolTip(btnLangToggle, string.Format(
+                CultureInfo.InvariantCulture,
+                Strings.FmtTipLanguage,
+                Strings.GetLanguageDisplayName(languagePreference)));
+
+            if (!isUninstallMode)
+            {
+                lblPathTitle.Text = Strings.SetupPathTitle;
+                btnBrowse.Text = Strings.SetupBrowse;
+                lblPathHint.Text = existingInstall.IsInstalled
+                    ? string.Format(CultureInfo.InvariantCulture, Strings.FmtSetupPathHintUpgrade, existingInstall.InstalledVersion)
+                    : Strings.SetupPathHintFresh;
+
+                toggleDesktop.Title = Strings.SetupOptDesktop;
+                toggleStartMenu.Title = Strings.SetupOptStartMenu;
+                toggleAutoStart.Title = Strings.SetupOptAutoStart;
+            }
+            else
+            {
+                string targetDir = existingInstall.IsInstalled
+                    ? existingInstall.InstallDir
+                    : Path.GetDirectoryName(Application.ExecutablePath);
+                lblUninstallInfo.Text = string.Format(CultureInfo.InvariantCulture, Strings.FmtUninstallInfo, targetDir);
+                togglePurgeData.Title = Strings.UninstallOptPurge;
+            }
+
+            toggleLaunchAfter.Title = Strings.SetupLaunchAfter;
+            btnSecondary.Text = Strings.SetupBtnCancel;
+
+            if (finished)
+            {
+                lblDoneTitle.Text = isUninstallMode
+                    ? Strings.SetupDoneUninstallTitle
+                    : (existingInstall.IsInstalled ? Strings.SetupDoneUpgradeTitle : Strings.SetupDoneInstallTitle);
+                if (!string.IsNullOrEmpty(lastDoneMessage)) lblDoneDetail.Text = lastDoneMessage;
+                btnPrimary.Text = Strings.SetupBtnFinish;
+            }
+            else
+            {
+                btnPrimary.Text = isUninstallMode
+                    ? Strings.UninstallBtnConfirm
+                    : (existingInstall.IsInstalled ? Strings.SetupBtnUpgrade : Strings.SetupBtnInstall);
+            }
+        }
+
+        private void ToggleLanguage()
+        {
+            languagePreference = Strings.IsChinese ? LanguagePreference.EnUs : LanguagePreference.ZhCn;
+            ApplyLocalizedTexts();
+            ApplyThemeAndLayout();
         }
 
         private void ApplyThemeAndLayout()
@@ -385,9 +439,12 @@ namespace SleepTimer.Setup
             headerPanel.BackColor = palette.CanvasBg;
             headerPanel.SetBounds(padX, S(16), contentW, S(44));
 
+            int langBtnSz = S(28);
+            btnLangToggle.SetBounds(contentW - langBtnSz, S(6), langBtnSz, langBtnSz);
+            btnLangToggle.ApplyTheme(palette, dpiScale);
+
             if (!isUninstallMode)
             {
-                // 路径卡片
                 pathCard.SetBounds(padX, S(72), contentW, S(114));
                 pathCard.ApplyTheme(palette, dpiScale);
 
@@ -396,7 +453,7 @@ namespace SleepTimer.Setup
                 lblPathTitle.Font = new Font(uiFont, 8.8f, FontStyle.Bold);
                 lblPathTitle.SetBounds(S(16), S(14), contentW - S(32), S(18));
 
-                int browseW = S(68);
+                int browseW = S(74);
                 int rowH = S(36);
                 int inputW = contentW - S(32) - browseW - S(8);
                 pathInputWrap.BackColor = palette.CardBg;
@@ -416,7 +473,6 @@ namespace SleepTimer.Setup
                 lblPathHint.Font = new Font(uiFont, 8.3f, FontStyle.Regular);
                 lblPathHint.SetBounds(S(16), S(82), contentW - S(32), S(20));
 
-                // 选项卡片
                 optionsCard.SetBounds(padX, S(198), contentW, S(126));
                 optionsCard.ApplyTheme(palette, dpiScale);
 
@@ -457,7 +513,6 @@ namespace SleepTimer.Setup
                 togglePurgeData.ApplyTheme(palette, dpiScale);
             }
 
-            // 完成页卡片
             int doneH = isUninstallMode ? S(138) : S(252);
             doneCard.SetBounds(padX, S(72), contentW, doneH);
             doneCard.ApplyTheme(palette, dpiScale);
@@ -482,7 +537,6 @@ namespace SleepTimer.Setup
                 toggleLaunchAfter.ApplyTheme(palette, dpiScale);
             }
 
-            // 底部按钮区
             int btnTop = ClientSize.Height - S(104);
             btnPrimary.SetBounds(padX, btnTop, contentW, S(42));
             btnPrimary.ApplyTheme(palette, dpiScale);
@@ -522,21 +576,26 @@ namespace SleepTimer.Setup
                 2.0f * dpiScale);
 
             string uiFont = ThemeHelper.GetUiFontFamily();
-            string title = isUninstallMode ? "卸载 SleepTimer" : "SleepTimer 安装程序";
+            string title = isUninstallMode ? Strings.UninstallWindowTitle : Strings.SetupWindowTitle;
             string sub = isUninstallMode
-                ? "从当前用户环境干净移除程序与启动项"
-                : (existingInstall.IsInstalled
-                    ? "升级至 v" + InstallerEngine.AppVersion + " · 自动保留现有偏好"
-                    : "v" + InstallerEngine.AppVersion + " · 现代 Windows 定时关机与系统同步工具");
+                ? Strings.UninstallSubtitle
+                : string.Format(
+                    CultureInfo.InvariantCulture,
+                    existingInstall.IsInstalled ? Strings.SetupSubtitleUpgrade : Strings.SetupSubtitleInstall,
+                    InstallerEngine.AppVersion);
 
             float tx = badgeSz + 12f * dpiScale;
+            float maxTextW = Math.Max(80f, headerPanel.Width - tx - 36f * dpiScale);
             using (Font tf = new Font(uiFont, 11.5f, FontStyle.Bold))
             using (Font sf = new Font(uiFont, 8.4f, FontStyle.Regular))
             using (SolidBrush tb = new SolidBrush(palette.TextPrimary))
             using (SolidBrush sb = new SolidBrush(palette.TextSecondary))
+            using (StringFormat fmt = new StringFormat())
             {
-                g.DrawString(title, tf, tb, tx, 2f * dpiScale, StringFormat.GenericTypographic);
-                g.DrawString(sub, sf, sb, tx, 24f * dpiScale, StringFormat.GenericTypographic);
+                fmt.Trimming = StringTrimming.EllipsisCharacter;
+                fmt.FormatFlags = StringFormatFlags.NoWrap;
+                g.DrawString(title, tf, tb, new RectangleF(tx, 2f * dpiScale, maxTextW, 22f * dpiScale), fmt);
+                g.DrawString(sub, sf, sb, new RectangleF(tx, 24f * dpiScale, maxTextW, 18f * dpiScale), fmt);
             }
         }
 
@@ -582,7 +641,7 @@ namespace SleepTimer.Setup
         {
             using (FolderBrowserDialog dlg = new FolderBrowserDialog())
             {
-                dlg.Description = "选择 SleepTimer 安装文件夹";
+                dlg.Description = Strings.SetupBrowseDesc;
                 if (Directory.Exists(txtInstallDir.Text))
                 {
                     dlg.SelectedPath = txtInstallDir.Text;
@@ -648,18 +707,21 @@ namespace SleepTimer.Setup
 
             finished = true;
             installedExePath = res.InstalledExePath;
+            lastDoneMessage = res.Message;
 
             if (pathCard != null) pathCard.Visible = false;
             if (optionsCard != null) optionsCard.Visible = false;
             if (uninstallCard != null) uninstallCard.Visible = false;
 
-            lblDoneTitle.Text = isUninstallMode ? "卸载已完成" : (existingInstall.IsInstalled ? "升级已完成" : "安装已完成");
+            lblDoneTitle.Text = isUninstallMode
+                ? Strings.SetupDoneUninstallTitle
+                : (existingInstall.IsInstalled ? Strings.SetupDoneUpgradeTitle : Strings.SetupDoneInstallTitle);
             lblDoneDetail.Text = res.Message;
             doneCard.Visible = true;
             doneCard.Invalidate();
 
             btnPrimary.Variant = ModernButtonVariant.Primary;
-            btnPrimary.Text = "完成";
+            btnPrimary.Text = Strings.SetupBtnFinish;
             btnPrimary.Enabled = true;
             btnSecondary.Visible = false;
         }
@@ -682,6 +744,7 @@ namespace SleepTimer.Setup
             if (disposing)
             {
                 SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
+                if (toolTip != null) toolTip.Dispose();
             }
             base.Dispose(disposing);
         }

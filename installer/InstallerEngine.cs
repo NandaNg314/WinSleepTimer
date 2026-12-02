@@ -42,7 +42,7 @@ namespace SleepTimer.Setup
     internal static class InstallerEngine
     {
         public const string AppName = "SleepTimer";
-        public const string AppVersion = "2.1.0";
+        public const string AppVersion = "2.2.0";
         public const string Publisher = "SleepTimer";
         public const string PayloadResourceName = "SleepTimer.Payload.exe";
         public const string UninstallRegKeyPath = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SleepTimer";
@@ -94,7 +94,7 @@ namespace SleepTimer.Setup
                         if (!string.IsNullOrEmpty(loc))
                         {
                             info.InstallDir = loc;
-                            info.InstalledVersion = string.IsNullOrEmpty(ver) ? "未知版本" : ver;
+                            info.InstalledVersion = string.IsNullOrEmpty(ver) ? Strings.UnknownVersion : ver;
                             info.IsInstalled = File.Exists(Path.Combine(loc, AppName + ".exe"));
                         }
                     }
@@ -113,7 +113,7 @@ namespace SleepTimer.Setup
             {
                 if (options == null || string.IsNullOrWhiteSpace(options.InstallDir))
                 {
-                    return Fail("请先选择有效的安装路径。");
+                    return Fail(Strings.ErrSelectValidDir);
                 }
 
                 string installDir = Path.GetFullPath(options.InstallDir.Trim());
@@ -121,7 +121,7 @@ namespace SleepTimer.Setup
                 if (!string.IsNullOrEmpty(root) &&
                     string.Equals(installDir.TrimEnd('\\', '/'), root.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
                 {
-                    return Fail("不能直接安装到磁盘根目录，请选择子文件夹。");
+                    return Fail(Strings.ErrRootDirForbidden);
                 }
 
                 // 1. 优雅结束正在运行的 SleepTimer 进程，避免覆盖 exe 被占用
@@ -149,14 +149,14 @@ namespace SleepTimer.Setup
                 if (options.CreateDesktopShortcut)
                 {
                     desktopLnk = GetDefaultDesktopShortcutPath();
-                    ShellLinkHelper.CreateShortcut(desktopLnk, mainExePath, "", "SleepTimer · Windows 定时关机与状态同步工具");
+                    ShellLinkHelper.CreateShortcut(desktopLnk, mainExePath, "", Strings.ShortcutDesc);
                 }
 
                 string startMenuLnk = "";
                 if (options.CreateStartMenuShortcut)
                 {
                     startMenuLnk = GetDefaultStartMenuShortcutPath();
-                    ShellLinkHelper.CreateShortcut(startMenuLnk, mainExePath, "", "SleepTimer · Windows 定时关机与状态同步工具");
+                    ShellLinkHelper.CreateShortcut(startMenuLnk, mainExePath, "", Strings.ShortcutDesc);
                 }
 
                 // 5. 开机自启动：勾选则开启；若此前已有旧自启动项（升级/从便携版迁入），同步修正路径指向新安装位置
@@ -181,7 +181,7 @@ namespace SleepTimer.Setup
 
                 using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallRegKeyPath))
                 {
-                    if (key == null) return Fail("无法写入 Windows 应用注册表信息。");
+                    if (key == null) return Fail(Strings.ErrWriteUninstallReg);
                     key.SetValue("DisplayName", AppName, RegistryValueKind.String);
                     key.SetValue("DisplayVersion", AppVersion, RegistryValueKind.String);
                     key.SetValue("Publisher", Publisher, RegistryValueKind.String);
@@ -201,13 +201,13 @@ namespace SleepTimer.Setup
                 return new OperationResult
                 {
                     Success = true,
-                    Message = "SleepTimer v" + AppVersion + " 已安装至 " + installDir,
+                    Message = string.Format(CultureInfo.InvariantCulture, Strings.FmtInstallSuccess, AppVersion, installDir),
                     InstalledExePath = mainExePath
                 };
             }
             catch (Exception ex)
             {
-                return Fail("安装失败：" + ex.Message);
+                return Fail(string.Format(CultureInfo.InvariantCulture, Strings.FmtInstallFailed, ex.Message));
             }
         }
 
@@ -280,13 +280,13 @@ namespace SleepTimer.Setup
                 return new OperationResult
                 {
                     Success = true,
-                    Message = "SleepTimer 已从系统中干净卸载。",
+                    Message = Strings.UninstallSuccess,
                     DeferredSelfCleanup = needDeferred
                 };
             }
             catch (Exception ex)
             {
-                return Fail("卸载失败：" + ex.Message);
+                return Fail(string.Format(CultureInfo.InvariantCulture, Strings.FmtUninstallFailed, ex.Message));
             }
         }
 
@@ -297,7 +297,7 @@ namespace SleepTimer.Setup
             {
                 if (stream == null)
                 {
-                    throw new InvalidOperationException("安装包内缺少主程序资源：" + PayloadResourceName);
+                    throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, Strings.FmtMissingPayload, PayloadResourceName));
                 }
 
                 string tmpPath = targetPath + ".tmp";

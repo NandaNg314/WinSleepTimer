@@ -12,7 +12,7 @@
 
 </div>
 
-基于系统自带 `.NET Framework 4.x` 零依赖构建：便携压缩包仅约 **61 KB**，单文件图形安装/卸载程序仅约 **206 KB**，无需额外安装 .NET 8、Python 或 Electron 运行时。
+基于系统自带 `.NET Framework 4.x` 零依赖构建：便携压缩包仅约 **67 KB**，单文件图形安装/卸载程序仅约 **245 KB**，无需额外安装 .NET 8、Python 或 Electron 运行时。
 
 <p align="center">
   <img src="docs/screenshots/dark-active.png" alt="深色模式运行态" width="31%" />
@@ -34,7 +34,8 @@
   - 支持「倒计时关机（`1` ~ `43200` 分钟，含 `30 分钟 / 1 小时 / 2 小时 / 4 小时` 快捷胶囊）」与「指定时刻关机（`HH:mm`，含 `+30 分 / 23:00 / 00:00 / 01:00` 睡前预设）」；
   - 实时预览预计关机时间与剩余时长，支持 `/f` 强制关闭未保存程序选项；
   - 精确无跳秒、无斜杠 `0` 的等宽倒计时大字与底部进度条，临近 5 分钟 / 1 分钟自动变色警示。
-- **现代桌面视觉与系统托盘**
+- **现代桌面视觉、中英双语与系统托盘**
+  - 内置 **简体中文 / English 双语界面**，默认自动跟随 Windows 系统语言，主程序与安装向导均支持顶部地球仪图标一键实时热切换（同时支持 `--lang=zh` / `--lang=en` 启动参数）；
   - 自动跟随 Windows 深色/浅色主题，支持一键切换（跟随系统 / 深色 / 浅色），并通过 Win11 DWM 原生融合标题栏与圆角；
   - 声明 `PerMonitorV2` 高 DPI 感知，高缩放屏幕下字体与自绘矢量锐利无模糊；
   - 支持关闭窗口最小化到托盘驻留守护（动态状态圆点图标 + 悬浮剩余倒计时 + 托盘快捷菜单），支持 `--minimized` 静默启动；
@@ -75,8 +76,8 @@ cd WinSleepTimer
 
 构建完成后将自动生成：
 - `SleepTimer.exe`（便携单文件）
-- `dist\SleepTimer-v2.1.0-Portable.zip`（便携压缩包）
-- `dist\SleepTimer-v2.1.0-Setup.exe`（单文件图形安装/卸载程序）
+- `dist\SleepTimer-v2.2.0-Portable.zip`（便携压缩包）
+- `dist\SleepTimer-v2.2.0-Setup.exe`（单文件图形安装/卸载程序）
 - `dist\SHA256SUMS.txt`（产物校验清单）
 
 运行自动化回归测试（涵盖系统关机同步、EventLog 监听、开机自启动及安装卸载沙盒校验）：
@@ -91,6 +92,7 @@ cd WinSleepTimer
 ├── build.ps1                 # 一键生成图标、编译主程序、打包便携 ZIP 与单文件安装器
 ├── src/
 │   ├── AssemblyInfo.cs       # 程序版本与元数据
+│   ├── Strings.cs            # 内置中英双语词典（零外部资源 DLL）
 │   ├── Program.cs            # 入口、Per-Monitor V2 DPI 初始化与单实例唤醒
 │   ├── Theme.cs              # 深浅色设计 Token 与 Win11 DWM 标题栏融合
 │   ├── Controls.cs           # 自绘现代控件库（圆角卡片、分段控制器、步进器、开关、Toast）

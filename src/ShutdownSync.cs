@@ -116,6 +116,9 @@ namespace SleepTimer
         [DataMember(Order = 13)]
         public long DismissedEventRecordId { get; set; }
 
+        [DataMember(Order = 14)]
+        public int LanguageMode { get; set; }
+
         public static PersistedState CreateDefault()
         {
             return new PersistedState
@@ -126,7 +129,8 @@ namespace SleepTimer
                 LastTargetMinute = 30,
                 ForceClose = false,
                 ThemeMode = (int)ThemePreference.Auto,
-                MinimizeToTrayOnClose = true
+                MinimizeToTrayOnClose = true,
+                LanguageMode = (int)LanguagePreference.Auto
             };
         }
 
@@ -138,6 +142,7 @@ namespace SleepTimer
             if (LastTargetHour < 0 || LastTargetHour > 23) LastTargetHour = 23;
             if (LastTargetMinute < 0 || LastTargetMinute > 59) LastTargetMinute = 30;
             if (ThemeMode < 0 || ThemeMode > 2) ThemeMode = (int)ThemePreference.Auto;
+            if (LanguageMode < 0 || LanguageMode > 2) LanguageMode = (int)LanguagePreference.Auto;
             if (ActiveTotalSeconds < 0) ActiveTotalSeconds = 0;
         }
     }
@@ -150,11 +155,13 @@ namespace SleepTimer
         private const string WatcherEventQueryXPath =
             "*[System[Provider[@Name='User32'] and (EventID=1074 or EventID=1075)]]";
 
-        private const string CommentPrefix = "SleepTimer 定时关机：预计于 ";
-        private const string CommentSuffix = " 关机";
+        private const string CommentPrefixZh = "SleepTimer 定时关机：预计于 ";
+        private const string CommentSuffixZh = " 关机";
+        private const string CommentPrefixEn = "SleepTimer: Scheduled shutdown at ";
 
+        // 兼容历史中文与双语格式备注，切换语言后依然可从系统事件日志无损还原计划
         private static readonly Regex CommentTargetRegex = new Regex(
-            @"SleepTimer\s*定时关机[：:]\s*预计于\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\s*关机(（强制）)?",
+            @"SleepTimer(?:\s*定时关机[：:]\s*预计于|\s*:\s*Scheduled shutdown at)\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})(?:\s*关机)?(\s*(?:（强制）|\(Force\)))?",
             RegexOptions.Compiled);
 
         private readonly object syncLock = new object();
@@ -219,7 +226,7 @@ namespace SleepTimer
         }
 
         public void SavePreferences(int modeIndex, int minutes, int targetHour, int targetMinute,
-            bool forceClose, ThemePreference themeMode, bool minimizeToTray)
+            bool forceClose, ThemePreference themeMode, bool minimizeToTray, LanguagePreference languageMode)
         {
             lock (syncLock)
             {
@@ -230,6 +237,7 @@ namespace SleepTimer
                 persisted.ForceClose = forceClose;
                 persisted.ThemeMode = (int)themeMode;
                 persisted.MinimizeToTrayOnClose = minimizeToTray;
+                persisted.LanguageMode = (int)languageMode;
                 persisted.Normalize();
                 SaveStateUnsafe();
             }
@@ -245,7 +253,7 @@ namespace SleepTimer
                 {
                     Success = false,
                     ExitCode = -2,
-                    Message = "关机时间过近（至少需要 10 秒后），请重新调整。",
+                    Message = Strings.ErrTooClose,
                     Snapshot = Current
                 };
             }
@@ -260,10 +268,10 @@ namespace SleepTimer
                 targetLocal.Year, targetLocal.Month, targetLocal.Day,
                 targetLocal.Hour, targetLocal.Minute, targetLocal.Second, DateTimeKind.Local);
 
-            string comment = CommentPrefix +
-                normalizedTargetLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) +
-                CommentSuffix +
-                (forceClose ? "（强制）" : "");
+            string isoStamp = normalizedTargetLocal.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            string comment = Strings.IsChinese
+                ? (CommentPrefixZh + isoStamp + CommentSuffixZh + (forceClose ? "（强制）" : ""))
+                : (CommentPrefixEn + isoStamp + (forceClose ? " (Force)" : ""));
 
             string scheduleArgs = string.Format(
                 CultureInfo.InvariantCulture,
@@ -286,7 +294,7 @@ namespace SleepTimer
                 {
                     Success = false,
                     ExitCode = 5,
-                    Message = "权限不足，无法调整系统关机计划，请尝试以管理员身份运行。",
+                    Message = Strings.ErrAccessDeniedSchedule,
                     Snapshot = Current
                 };
             }
@@ -302,8 +310,8 @@ namespace SleepTimer
             if (res.ExitCode != 0)
             {
                 string detail = res.ExitCode == 5
-                    ? "权限不足（代码 5），请以管理员身份运行。"
-                    : string.Format(CultureInfo.InvariantCulture, "设置定时关机失败（代码 {0}）。", res.ExitCode);
+                    ? Strings.ErrAccessDeniedSchedule
+                    : string.Format(CultureInfo.InvariantCulture, Strings.FmtErrScheduleFailed, res.ExitCode);
                 return new ScheduleResult
                 {
                     Success = false,
@@ -352,8 +360,8 @@ namespace SleepTimer
                 ExitCode = 0,
                 Message = string.Format(
                     CultureInfo.InvariantCulture,
-                    "已设定于 {0} 关机",
-                    FormatFriendlyTarget(normalizedTargetLocal)),
+                    Strings.FmtMsgScheduled,
+                    Strings.FormatFriendlyTarget(normalizedTargetLocal)),
                 Snapshot = snap
             };
         }
@@ -374,7 +382,7 @@ namespace SleepTimer
                 {
                     Outcome = CancelOutcome.AccessDenied,
                     ExitCode = 5,
-                    Message = "取消失败：权限不足（代码 5），请以管理员身份运行。",
+                    Message = Strings.ErrAccessDeniedCancel,
                     Snapshot = Current
                 };
             }
@@ -385,7 +393,7 @@ namespace SleepTimer
                 {
                     Outcome = CancelOutcome.Failed,
                     ExitCode = res.ExitCode,
-                    Message = string.Format(CultureInfo.InvariantCulture, "取消定时关机失败（代码 {0}）。", res.ExitCode),
+                    Message = string.Format(CultureInfo.InvariantCulture, Strings.FmtErrCancelFailed, res.ExitCode),
                     Snapshot = Current
                 };
             }
@@ -420,7 +428,7 @@ namespace SleepTimer
                 {
                     Outcome = CancelOutcome.Cancelled,
                     ExitCode = 0,
-                    Message = "已取消系统定时关机",
+                    Message = Strings.MsgCancelled,
                     Snapshot = snap
                 };
             }
@@ -429,7 +437,7 @@ namespace SleepTimer
             {
                 Outcome = CancelOutcome.AlreadyIdle,
                 ExitCode = 1116,
-                Message = "系统当前无待执行的关机计划，状态已同步",
+                Message = Strings.MsgAlreadyIdle,
                 Snapshot = snap
             };
         }
@@ -519,7 +527,7 @@ namespace SleepTimer
 
                             if (fromExternalEvent && wasActive && !inInternalGuard)
                             {
-                                notice = "检测到系统定时关机已被外部取消，状态已同步";
+                                notice = Strings.NoticeExternalCancelled;
                             }
                         }
                     }
@@ -575,7 +583,7 @@ namespace SleepTimer
 
             if (becameIdle)
             {
-                RaiseSyncChanged(snap, "原定时关机时间已过，已恢复空闲状态", false);
+                RaiseSyncChanged(snap, Strings.NoticeElapsedReset, false);
             }
         }
 
@@ -666,7 +674,7 @@ namespace SleepTimer
 
                     if (notifyExternal && prev.EventRecordId != ev.RecordId)
                     {
-                        notice = "已从系统事件同步 SleepTimer 定时关机计划";
+                        notice = Strings.NoticeRecoveredFromEvent;
                     }
 
                     return new SyncSnapshot
@@ -702,7 +710,7 @@ namespace SleepTimer
 
             if (notifyExternal && (prev.Kind != SyncStateKind.ExternalScheduled || prev.EventRecordId != ev.RecordId))
             {
-                notice = "检测到外部程序发起了系统关机计划，已同步状态";
+                notice = Strings.NoticeExternalScheduled;
                 isWarning = true;
             }
 
@@ -877,7 +885,7 @@ namespace SleepTimer
 
         private static string SimplifyProcessName(string raw)
         {
-            if (string.IsNullOrEmpty(raw)) return "外部程序";
+            if (string.IsNullOrEmpty(raw)) return Strings.ExternalFallbackProc;
             int paren = raw.IndexOf(" (");
             string clean = paren > 0 ? raw.Substring(0, paren).Trim() : raw.Trim();
             try
@@ -1043,44 +1051,12 @@ namespace SleepTimer
 
         internal static string FormatFriendlyTarget(DateTime targetLocal)
         {
-            DateTime today = DateTime.Today;
-            if (targetLocal.Date == today)
-            {
-                return "今天 " + targetLocal.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-            }
-            if (targetLocal.Date == today.AddDays(1))
-            {
-                return "明天 " + targetLocal.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-            }
-            return targetLocal.ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            return Strings.FormatFriendlyTarget(targetLocal);
         }
 
         internal static string FormatDurationChinese(TimeSpan span)
         {
-            if (span.TotalSeconds < 60)
-            {
-                return string.Format(CultureInfo.InvariantCulture, "{0} 秒后", Math.Max(1, (int)Math.Ceiling(span.TotalSeconds)));
-            }
-
-            int totalMinutes = (int)Math.Ceiling(span.TotalMinutes);
-            int days = totalMinutes / 1440;
-            int hours = (totalMinutes % 1440) / 60;
-            int mins = totalMinutes % 60;
-
-            StringBuilder sb = new StringBuilder();
-            if (days > 0) sb.Append(days).Append(" 天");
-            if (hours > 0)
-            {
-                if (sb.Length > 0) sb.Append(" ");
-                sb.Append(hours).Append(" 小时");
-            }
-            if (mins > 0 || sb.Length == 0)
-            {
-                if (sb.Length > 0) sb.Append(" ");
-                sb.Append(mins).Append(" 分钟");
-            }
-            sb.Append("后");
-            return sb.ToString();
+            return Strings.FormatDuration(span);
         }
 
         public void Dispose()

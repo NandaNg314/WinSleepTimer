@@ -18,7 +18,7 @@ jobs:
       - name: Build Portable & Setup
         shell: pwsh
         run: |
-          $ver = "2.1.0"
+          $ver = "2.2.0"
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -match '^v(.+)$') {
             $ver = $Matches[1]
           }

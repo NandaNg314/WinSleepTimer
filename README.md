@@ -12,14 +12,14 @@
 
 </div>
 
-Built purely on Windows' built-in `.NET Framework 4.x` with **zero external runtime dependencies**: the portable archive is ~**61 KB**, and the single-file graphical installer/uninstaller is ~**206 KB** — no .NET 8, Python, or Electron runtime required.
+Built purely on Windows' built-in `.NET Framework 4.x` with **zero external runtime dependencies**: the portable archive is ~**67 KB**, and the single-file graphical installer/uninstaller is ~**245 KB** — no .NET 8, Python, or Electron runtime required.
 
 <p align="center">
-  <img src="docs/screenshots/dark-active.png" alt="Dark Mode Active" width="31%" />
+  <img src="docs/screenshots/en-dark-active.png" alt="Dark Mode Active" width="31%" />
   &nbsp;
-  <img src="docs/screenshots/light-active.png" alt="Light Mode Active" width="31%" />
+  <img src="docs/screenshots/en-light-active.png" alt="Light Mode Active" width="31%" />
   &nbsp;
-  <img src="docs/screenshots/setup-dark.png" alt="Setup Wizard" width="33%" />
+  <img src="docs/screenshots/en-setup-dark.png" alt="Setup Wizard" width="33%" />
 </p>
 
 ## Key Features
@@ -34,7 +34,8 @@ Built purely on Windows' built-in `.NET Framework 4.x` with **zero external runt
   - Two modes: **Countdown** (`1` – `43,200` minutes with `30m / 1h / 2h / 4h` quick presets) and **Specific Time** (`HH:mm` with `+30m / 23:00 / 00:00 / 01:00` presets).
   - Live target time and remaining duration preview, plus optional `/f` (force-close unsaved applications).
   - Jitter-free tabular countdown display (no slashed zero) with an embedded progress bar that shifts color at ≤5 min and ≤1 min.
-- **Modern Windows 11 UI & System Tray**
+- **Modern Windows 11 UI, Bilingual Support & System Tray**
+  - Built-in **English & Simplified Chinese** UI that automatically follows Windows system language, with one-click live switching (`Auto / 中文 / English`) in both the main app and setup wizard (also supports `--lang=en` / `--lang=zh`).
   - Automatically follows Windows Dark/Light theme with a one-click cycle toggle (`Auto / Dark / Light`), seamlessly blending the native Win11 DWM title bar and rounded corners.
   - `PerMonitorV2` high-DPI aware for crisp rendering across 125% / 150% / 200% displays.
   - Minimize-to-tray background daemon with a live dynamic status-dot tray icon, countdown hover tooltip, and themed context menu; supports `--minimized` silent startup.
@@ -75,8 +76,8 @@ cd WinSleepTimer
 
 Build outputs:
 - `SleepTimer.exe` (standalone portable binary)
-- `dist\SleepTimer-v2.1.0-Portable.zip` (portable archive)
-- `dist\SleepTimer-v2.1.0-Setup.exe` (single-file graphical installer/uninstaller)
+- `dist\SleepTimer-v2.2.0-Portable.zip` (portable archive)
+- `dist\SleepTimer-v2.2.0-Setup.exe` (single-file graphical installer/uninstaller)
 - `dist\SHA256SUMS.txt` (SHA-256 checksums)
 
 Run the full automated verification suite (covering EventLog sync, auto-start registry handling, and sandboxed install/uninstall):
@@ -91,6 +92,7 @@ Run the full automated verification suite (covering EventLog sync, auto-start re
 ├── build.ps1                 # Icon generator, compiler, portable ZIP & setup bundler
 ├── src/
 │   ├── AssemblyInfo.cs       # Version & assembly metadata
+│   ├── Strings.cs            # Built-in English & Simplified Chinese dictionary
 │   ├── Program.cs            # Entry point, Per-Monitor V2 DPI & single-instance mutex
 │   ├── Theme.cs              # Dark/light design tokens & Win11 DWM chrome integration
 │   ├── Controls.cs           # Custom-drawn modern controls (cards, segmented control, stepper, toggles, toast)
