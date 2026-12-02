@@ -1,0 +1,16 @@
+# 编译与打包产物（通过 GitHub Releases 分发）
+/SleepTimer.exe
+/dist/
+
+# 临时与备份文件
+*.tmp
+*.bak
+*.log
+*.user
+*.suo
+.vs/
+bin/
+obj/
+.env
+*.key
+*.pem

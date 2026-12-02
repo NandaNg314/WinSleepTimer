@@ -1,0 +1,35 @@
+name: Build Windows Artifacts
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Portable & Setup
+        shell: pwsh
+        run: |
+          $ver = "2.1.0"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -match '^v(.+)$') {
+            $ver = $Matches[1]
+          }
+          .\build.ps1 -Version $ver -RebuildIcon
+          Get-Content .\dist\SHA256SUMS.txt
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinSleepTimer-dist
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/SHA256SUMS.txt
